@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MediRoute – Emergency Hospital Finder | Dehradun</title>
+  <meta name="description" content="Find the nearest hospital in Dehradun instantly using your GPS location. MediRoute shows distance, directions and emergency contacts." />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ── Reset & Base ────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0a0e1a;
+      --bg2:      #0f1524;
+      --bg3:      #151d30;
+      --card:     #111827;
+      --border:   rgba(255,255,255,0.07);
+      --accent:   #00d4ff;
+      --accent2:  #7c3aed;
+      --danger:   #ff4757;
+      --warning:  #ffa502;
+      --success:  #2ed573;
+      --text:     #e2e8f0;
+      --muted:    #64748b;
+      --radius:   14px;
+      --shadow:   0 4px 24px rgba(0,0,0,0.5);
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Scrollbar ───────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ── App Layout ──────────────────────────────────── */
+    .app { display: flex; flex-direction: column; min-height: 100vh; }
+
+    /* ── Header ──────────────────────────────────────── */
+    .header {
+      background: rgba(10,14,26,0.9);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 100;
+    }
+    .header-inner {
+      max-width: 1200px; margin: 0 auto;
+      padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .logo { display: flex; align-items: center; gap: 12px; }
+    .logo-icon { font-size: 2rem; }
+    .logo-title { font-size: 1.5rem; font-weight: 800; color: #fff; line-height: 1; }
+    .logo-sub { font-size: 0.7rem; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+    .header-actions { display: flex; gap: 10px; }
+
+    /* Simulation Panel */
+    .sim-panel {
+      background: var(--bg3);
+      border-top: 1px solid var(--border);
+      padding: 14px 24px;
+      max-width: 1200px; margin: 0 auto; width: 100%;
+    }
+    .sim-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.875rem; }
+    .sim-toggle input { accent-color: var(--accent); width: 16px; height: 16px; }
+    .sim-inputs { display: flex; gap: 16px; margin-top: 10px; flex-wrap: wrap; }
+    .sim-inputs > div { display: flex; flex-direction: column; gap: 4px; }
+    .sim-inputs label { font-size: 0.75rem; color: var(--muted); }
+    .sim-inputs input {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 8px;
+      color: var(--text); padding: 6px 10px; font-size: 0.875rem; width: 180px;
+    }
+    .sim-inputs input:focus { outline: none; border-color: var(--accent); }
+
+    /* ── Buttons ─────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 9px 18px; border-radius: 10px; border: none;
+      font-family: 'Inter', sans-serif; font-size: 0.875rem;
+      font-weight: 600; cursor: pointer; transition: all 0.2s;
+      text-decoration: none; white-space: nowrap;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; box-shadow: 0 0 24px rgba(0,212,255,0.25);
+    }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 0 36px rgba(0,212,255,0.4); }
+
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover { background: #ff6b7a; transform: translateY(-1px); }
+
+    .btn-secondary {
+      background: var(--bg3); color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+    .btn-ghost {
+      background: transparent; color: var(--muted);
+      border: 1px solid var(--border); padding: 7px 14px;
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+    .btn-large { padding: 14px 32px; font-size: 1rem; border-radius: 14px; }
+
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      display: inline-block;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Hero ────────────────────────────────────────── */
+    .hero {
+      flex: 1;
+      display: flex; align-items: center; justify-content: center;
+      gap: 80px; flex-wrap: wrap;
+      padding: 80px 24px;
+      background:
+        radial-gradient(ellipse 60% 50% at 80% 50%, rgba(124,58,237,0.12) 0%, transparent 70%),
+        radial-gradient(ellipse 60% 50% at 20% 50%, rgba(0,212,255,0.08) 0%, transparent 70%);
+    }
+    .hero-content { max-width: 560px; }
+    .hero-badge {
+      display: inline-block;
+      background: rgba(0,212,255,0.1); color: var(--accent);
+      border: 1px solid rgba(0,212,255,0.3);
+      padding: 5px 14px; border-radius: 99px;
+      font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em;
+      text-transform: uppercase; margin-bottom: 20px;
+    }
+    .hero-title {
+      font-size: clamp(2rem, 4vw, 3.2rem);
+      font-weight: 900; line-height: 1.1;
+      color: #fff; margin-bottom: 18px;
+    }
+    .gradient-text {
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero-desc { color: var(--muted); font-size: 1rem; line-height: 1.7; margin-bottom: 32px; }
+
+    .error-box {
+      margin-top: 16px;
+      background: rgba(255,71,87,0.12); border: 1px solid rgba(255,71,87,0.35);
+      color: #ff8c94; padding: 12px 16px; border-radius: 10px;
+      font-size: 0.875rem;
+    }
+
+    /* Hero Visual */
+    .hero-visual {
+      position: relative; width: 220px; height: 220px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .pulse-ring {
+      position: absolute;
+      border-radius: 50%; border: 2px solid rgba(0,212,255,0.3);
+      animation: pulse 2.5s ease-out infinite;
+    }
+    .pulse-ring:nth-child(1) { width: 100%; height: 100%; }
+    .pulse-ring.delay-1 { width: 70%; height: 70%; animation-delay: 0.8s; }
+    .pulse-ring.delay-2 { width: 40%; height: 40%; animation-delay: 1.6s; }
+    @keyframes pulse {
+      0% { transform: scale(0.8); opacity: 0.8; }
+      100% { transform: scale(1.2); opacity: 0; }
+    }
+    .map-pin-icon { font-size: 4rem; position: relative; z-index: 1; animation: float 3s ease-in-out infinite; }
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-12px); }
+    }
+
+    /* ── Results ─────────────────────────────────────── */
+    .results { max-width: 1200px; margin: 0 auto; padding: 24px; width: 100%; }
+
+    /* Nearest Banner */
+    .nearest-banner {
+      background: linear-gradient(135deg, rgba(255,71,87,0.15), rgba(124,58,237,0.15));
+      border: 1px solid rgba(255,71,87,0.35);
+      border-radius: var(--radius); padding: 20px 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 16px; margin-bottom: 16px;
+    }
+    .nearest-banner-left { display: flex; align-items: center; gap: 16px; }
+    .nearest-banner-icon { font-size: 2.5rem; }
+    .nearest-banner-label {
+      font-size: 0.65rem; font-weight: 700; letter-spacing: 0.12em;
+      color: var(--danger); text-transform: uppercase; margin-bottom: 4px;
+    }
+    .nearest-banner-name { font-size: 1.1rem; font-weight: 700; color: #fff; }
+    .nearest-banner-addr { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .nearest-banner-right { display: flex; align-items: center; gap: 16px; }
+    .nearest-banner-dist {
+      font-size: 2rem; font-weight: 900;
+      background: linear-gradient(135deg, var(--danger), var(--warning));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+
+    /* Warning Banner */
+    .warning-banner {
+      background: rgba(255,165,2,0.1); border: 1px solid rgba(255,165,2,0.35);
+      color: #ffc76e; border-radius: 10px; padding: 12px 16px;
+      font-size: 0.875rem; margin-bottom: 16px;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex; align-items: center; gap: 12px;
+      flex-wrap: wrap; margin-bottom: 20px;
+    }
+    .search-wrap {
+      flex: 1; min-width: 220px;
+      position: relative; display: flex; align-items: center;
+    }
+    .search-icon { position: absolute; left: 12px; font-size: 0.9rem; }
+    .search-input {
+      width: 100%; background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; color: var(--text); padding: 10px 14px 10px 36px;
+      font-family: 'Inter', sans-serif; font-size: 0.875rem;
+      transition: border-color 0.2s;
+    }
+    .search-input:focus { outline: none; border-color: var(--accent); }
+    .filter-toggle {
+      display: flex; align-items: center; gap: 8px;
+      cursor: pointer; font-size: 0.875rem; color: var(--text);
+      white-space: nowrap;
+    }
+    .filter-toggle input { accent-color: var(--danger); width: 16px; height: 16px; }
+
+    /* Map */
+    .map-container {
+      height: 380px; border-radius: var(--radius);
+      overflow: hidden; border: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    /* Cards Grid */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 14px;
+    }
+    .no-results { grid-column: 1/-1; text-align: center; color: var(--muted); padding: 40px; }
+
+    /* Hospital Card */
+    .hospital-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+      cursor: pointer; transition: all 0.2s;
+      position: relative; overflow: hidden;
+    }
+    .hospital-card::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(0,212,255,0.03), transparent);
+      opacity: 0; transition: opacity 0.2s;
+    }
+    .hospital-card:hover { border-color: rgba(0,212,255,0.35); transform: translateY(-3px); box-shadow: 0 8px 30px rgba(0,212,255,0.08); }
+    .hospital-card:hover::before { opacity: 1; }
+    .hospital-card.nearest {
+      border-color: rgba(255,71,87,0.5);
+      background: linear-gradient(135deg, rgba(255,71,87,0.06), var(--card));
+    }
+    .hospital-card.nearest:hover { border-color: rgba(255,71,87,0.8); }
+
+    .nearest-badge {
+      position: absolute; top: 10px; right: 10px;
+      background: var(--danger); color: #fff;
+      font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em;
+      padding: 3px 8px; border-radius: 99px; text-transform: uppercase;
+    }
+
+    .card-header { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+    .card-rank {
+      background: var(--bg3); border: 1px solid var(--border);
+      color: var(--muted); font-size: 0.75rem; font-weight: 700;
+      width: 28px; height: 28px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 2px;
+    }
+    .card-title-group { flex: 1; }
+    .card-name { font-size: 0.95rem; font-weight: 700; color: #fff; line-height: 1.3; margin-bottom: 6px; }
+    .card-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tag {
+      font-size: 0.65rem; font-weight: 600; letter-spacing: 0.05em;
+      padding: 2px 8px; border-radius: 99px; text-transform: uppercase;
+    }
+    .type-tag.government { background: rgba(46,213,115,0.15); color: var(--success); }
+    .type-tag.private { background: rgba(0,212,255,0.12); color: var(--accent); }
+    .type-tag.military { background: rgba(255,165,2,0.15); color: var(--warning); }
+    .emergency-tag { background: rgba(255,71,87,0.15); color: #ff8c94; }
+
+    .card-distance { text-align: right; flex-shrink: 0; }
+    .distance-value { font-size: 1.2rem; font-weight: 900; color: var(--accent); }
+    .distance-label { font-size: 0.65rem; color: var(--muted); text-transform: uppercase; }
+
+    .card-body { font-size: 0.8rem; color: var(--muted); line-height: 1.6; }
+    .card-body p { margin-bottom: 4px; display: flex; align-items: flex-start; gap: 6px; }
+    .icon { flex-shrink: 0; }
+    .card-phone a { color: var(--accent); text-decoration: none; }
+    .card-phone a:hover { text-decoration: underline; }
+
+    .card-footer {
+      margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);
+    }
+    .directions-btn {
+      font-size: 0.8rem; font-weight: 600; color: var(--accent);
+      transition: color 0.2s;
+    }
+    .hospital-card:hover .directions-btn { color: #fff; }
+
+    /* Coords Info */
+    .coords-info {
+      text-align: center; font-size: 0.75rem; color: var(--muted);
+      margin-top: 24px; padding: 8px; border-top: 1px solid var(--border);
+    }
+
+    /* ── Footer ──────────────────────────────────────── */
+    .footer {
+      text-align: center; padding: 20px;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem; color: var(--muted);
+      margin-top: auto;
+    }
+    .footer strong { color: var(--danger); }
+
+    /* ── Responsive ──────────────────────────────────── */
+    @media (max-width: 640px) {
+      .hero { padding: 50px 20px; gap: 40px; }
+      .hero-visual { width: 160px; height: 160px; }
+      .nearest-banner { flex-direction: column; }
+      .nearest-banner-right { width: 100%; justify-content: space-between; }
+      .cards-grid { grid-template-columns: 1fr; }
+      .controls { flex-direction: column; align-items: stretch; }
+      .search-wrap { min-width: unset; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+
+  <!-- Babel Standalone (JSX transpiler) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- Dataset -->
+  <script src="hospitals.js"></script>
+
+  <!-- App -->
+  <script type="text/babel" src="app.js"></script>
+</body>
+</html>
